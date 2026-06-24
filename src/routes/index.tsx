@@ -168,7 +168,7 @@ function Landing() {
             </div>
             <div className="mt-6 grid grid-cols-3 gap-4 border-t border-border pt-6 text-center">
               <div>
-                <div className="font-display text-3xl font-bold text-primary">< 2s</div>
+                <div className="font-display text-3xl font-bold text-primary">{"<2s"}</div>
                 <div className="text-xs text-muted-foreground mt-1">Verification</div>
               </div>
               <div>
