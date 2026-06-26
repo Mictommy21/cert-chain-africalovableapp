@@ -338,8 +338,18 @@ function Dashboard({ userId, email }: { userId: string; email: string }) {
                 <Label htmlFor="in">Institution <span className="text-muted-foreground font-normal">(optional)</span></Label>
                 <Input id="in" value={form.institution} onChange={(e) => setForm({ ...form, institution: e.target.value })} className="mt-1.5 h-11" placeholder="University of Lagos" />
               </div>
+              {!address && (
+                <div className="rounded-md border border-border bg-secondary/60 p-3 text-xs text-muted-foreground flex items-center gap-2">
+                  <Wallet className="h-3.5 w-3.5" /> Connect Core Wallet to sign on-chain.
+                </div>
+              )}
+              {address && !isCorrectNetwork && (
+                <div className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
+                  Wrong network — you'll be prompted to switch to Avalanche Fuji.
+                </div>
+              )}
               <Button type="submit" disabled={issuing} className="w-full h-11">
-                {issuing ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Anchoring on Avalanche…</> : <><Award className="h-4 w-4 mr-2" /> Issue & anchor</>}
+                {issuing ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {issueStep || "Anchoring on Avalanche…"}</> : <><Award className="h-4 w-4 mr-2" /> Issue & anchor on Fuji</>}
               </Button>
             </form>
           </Card>
@@ -394,8 +404,16 @@ function Dashboard({ userId, email }: { userId: string; email: string }) {
                         </Button>
                       </div>
                     </div>
-                    <div className="mt-3 text-[11px] font-mono text-muted-foreground truncate">
-                      tx: {c.avalanche_tx_hash}
+                    <div className="mt-3 flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
+                      <span className="truncate">tx: {c.avalanche_tx_hash}</span>
+                      <a
+                        href={fujiSnowtraceTx(c.avalanche_tx_hash)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 inline-flex items-center gap-1 text-primary hover:underline"
+                      >
+                        Snowtrace <ExternalLink className="h-3 w-3" />
+                      </a>
                     </div>
                   </Card>
                 ))}
