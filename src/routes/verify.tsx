@@ -130,14 +130,31 @@ function VerifyPage() {
                     <div className="font-mono mt-1 text-foreground">#{result.cert.avalanche_block_number.toLocaleString()}</div>
                   </div>
                 </div>
-                <a
-                  href={snowtraceUrl(result.cert.avalanche_tx_hash)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-                >
-                  View on Snowtrace <ExternalLink className="h-3 w-3" />
-                </a>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <a
+                    href={fujiSnowtraceTx(result.cert.avalanche_tx_hash)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                  >
+                    View on Snowtrace (Fuji) <ExternalLink className="h-3 w-3" />
+                  </a>
+                  {onChainStatus === "confirmed" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success uppercase tracking-wider">
+                      <ShieldCheck className="h-3 w-3" /> On-chain confirmed
+                    </span>
+                  )}
+                  {onChainStatus === "missing" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive uppercase tracking-wider">
+                      <ShieldX className="h-3 w-3" /> Not on Fuji contract
+                    </span>
+                  )}
+                  {onChainStatus === "unavailable" && (
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Connect wallet to confirm on-chain
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
