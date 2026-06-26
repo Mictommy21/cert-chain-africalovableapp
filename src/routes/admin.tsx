@@ -6,9 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
-import { generateAvalancheBlock, generateAvalancheTxHash, generateCertificateId } from "@/lib/blockchain";
+import { generateCertificateId } from "@/lib/blockchain";
+import { issueCertificateOnChain, fujiSnowtraceTx } from "@/lib/contract";
+import { useWallet } from "@/hooks/use-wallet";
 import { toast } from "sonner";
-import { Award, Copy, Database, Loader2, LogOut, Plus, ShieldCheck, Trash2, Users, FileText, Search, Lock } from "lucide-react";
+import { Award, Copy, Database, Loader2, LogOut, Plus, ShieldCheck, Trash2, Users, FileText, Search, Lock, ExternalLink, Wallet } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 
 export const Route = createFileRoute("/admin")({
