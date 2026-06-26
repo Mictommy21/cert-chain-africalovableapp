@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { snowtraceUrl } from "@/lib/blockchain";
+import { fujiSnowtraceTx, verifyCertificateOnChain } from "@/lib/contract";
 import { ShieldCheck, ShieldX, Search, Database, ExternalLink, Loader2, Calendar, User, GraduationCap, Building2 } from "lucide-react";
 
 export const Route = createFileRoute("/verify")({
