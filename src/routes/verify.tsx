@@ -31,6 +31,7 @@ type Cert = {
 function VerifyPage() {
   const [id, setId] = useState("");
   const [loading, setLoading] = useState(false);
+  const [onChainStatus, setOnChainStatus] = useState<"unknown" | "confirmed" | "missing" | "unavailable">("unknown");
   const [result, setResult] = useState<{ status: "idle" | "valid" | "invalid"; cert?: Cert }>({ status: "idle" });
 
   async function handleVerify(e: React.FormEvent) {
@@ -38,13 +39,29 @@ function VerifyPage() {
     if (!id.trim()) return;
     setLoading(true);
     setResult({ status: "idle" });
+    setOnChainStatus("unknown");
+    const certId = id.trim().toUpperCase();
+
     const { data } = await supabase
       .from("certificates")
       .select("certificate_id, student_name, course, institution, issue_date, avalanche_tx_hash, avalanche_block_number")
-      .eq("certificate_id", id.trim().toUpperCase())
+      .eq("certificate_id", certId)
       .maybeSingle();
-    setLoading(false);
+
     setResult(data ? { status: "valid", cert: data as Cert } : { status: "invalid" });
+    setLoading(false);
+
+    // Best-effort on-chain confirmation via injected wallet provider.
+    if (typeof window !== "undefined" && window.ethereum) {
+      try {
+        const onChain = await verifyCertificateOnChain(certId);
+        setOnChainStatus(onChain.exists ? "confirmed" : "missing");
+      } catch {
+        setOnChainStatus("unavailable");
+      }
+    } else {
+      setOnChainStatus("unavailable");
+    }
   }
 
   return (
