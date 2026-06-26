@@ -1,5 +1,63 @@
 import { Link } from "@tanstack/react-router";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Wallet, AlertTriangle, Loader2 } from "lucide-react";
+import { useWallet } from "@/hooks/use-wallet";
+import { toast } from "sonner";
+
+function shortAddr(a: string) {
+  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+}
+
+function WalletButton() {
+  const { address, connecting, isCorrectNetwork, connect, switchNetwork } = useWallet();
+
+  async function handleConnect() {
+    try {
+      await connect();
+      toast.success("Wallet connected to Avalanche Fuji");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to connect wallet");
+    }
+  }
+
+  async function handleSwitch() {
+    try {
+      await switchNetwork();
+      toast.success("Switched to Avalanche Fuji");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to switch network");
+    }
+  }
+
+  if (!address) {
+    return (
+      <button
+        onClick={handleConnect}
+        disabled={connecting}
+        className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-3 py-2 text-xs font-medium text-foreground hover:bg-accent transition-colors disabled:opacity-60"
+      >
+        {connecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wallet className="h-3.5 w-3.5" />}
+        Connect Core Wallet
+      </button>
+    );
+  }
+
+  if (!isCorrectNetwork) {
+    return (
+      <button
+        onClick={handleSwitch}
+        className="hidden sm:inline-flex items-center gap-1.5 rounded-md bg-destructive px-3 py-2 text-xs font-medium text-destructive-foreground hover:opacity-90 transition-opacity"
+      >
+        <AlertTriangle className="h-3.5 w-3.5" /> Switch to Fuji
+      </button>
+    );
+  }
+
+  return (
+    <div className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-success/40 bg-success/10 px-3 py-2 text-xs font-medium text-success">
+      <span className="h-1.5 w-1.5 rounded-full bg-success" /> {shortAddr(address)}
+    </div>
+  );
+}
 
 export function Nav() {
   return (
@@ -32,6 +90,7 @@ export function Nav() {
           >
             Verify
           </Link>
+          <WalletButton />
           <Link
             to="/admin"
             className="ml-1 inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
