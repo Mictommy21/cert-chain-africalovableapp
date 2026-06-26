@@ -6,9 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
-import { generateAvalancheBlock, generateAvalancheTxHash, generateCertificateId } from "@/lib/blockchain";
+import { generateCertificateId } from "@/lib/blockchain";
+import { issueCertificateOnChain, fujiSnowtraceTx } from "@/lib/contract";
+import { useWallet } from "@/hooks/use-wallet";
 import { toast } from "sonner";
-import { Award, Copy, Database, Loader2, LogOut, Plus, ShieldCheck, Trash2, Users, FileText, Search, Lock } from "lucide-react";
+import { Award, Copy, Database, Loader2, LogOut, Plus, ShieldCheck, Trash2, Users, FileText, Search, Lock, ExternalLink, Wallet } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 
 export const Route = createFileRoute("/admin")({
@@ -181,8 +183,10 @@ function Dashboard({ userId, email }: { userId: string; email: string }) {
   const [certs, setCerts] = useState<Cert[]>([]);
   const [loading, setLoading] = useState(true);
   const [issuing, setIssuing] = useState(false);
+  const [issueStep, setIssueStep] = useState<string>("");
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState({ student_name: "", course: "", institution: "" });
+  const { address, isCorrectNetwork, connect, switchNetwork } = useWallet();
 
   async function load() {
     setLoading(true);
@@ -200,24 +204,70 @@ function Dashboard({ userId, email }: { userId: string; email: string }) {
   async function handleIssue(e: React.FormEvent) {
     e.preventDefault();
     if (!form.student_name.trim() || !form.course.trim()) return;
+
+    // Ensure wallet + network
+    try {
+      if (!address) {
+        setIssueStep("Connecting wallet…");
+        await connect();
+      } else if (!isCorrectNetwork) {
+        setIssueStep("Switching to Fuji…");
+        await switchNetwork();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Wallet connection failed");
+      setIssueStep("");
+      return;
+    }
+
     setIssuing(true);
-    const cert = {
-      certificate_id: generateCertificateId(),
-      student_name: form.student_name.trim(),
-      course: form.course.trim(),
-      institution: form.institution.trim() || null,
-      avalanche_tx_hash: generateAvalancheTxHash(),
-      avalanche_block_number: generateAvalancheBlock(),
-      issued_by: userId,
-    };
-    const { error } = await supabase.from("certificates").insert(cert);
-    setIssuing(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Certificate issued and anchored on Avalanche", {
-      description: cert.certificate_id,
-    });
-    setForm({ student_name: "", course: "", institution: "" });
-    load();
+    const certificateId = generateCertificateId();
+    const studentName = form.student_name.trim();
+    const course = form.course.trim();
+    const institution = form.institution.trim() || null;
+
+    try {
+      setIssueStep("Awaiting wallet signature…");
+      const { txHash, blockNumber } = await issueCertificateOnChain(
+        certificateId,
+        studentName,
+        course,
+      );
+
+      setIssueStep("Saving record…");
+      const { error } = await supabase.from("certificates").insert({
+        certificate_id: certificateId,
+        student_name: studentName,
+        course,
+        institution,
+        avalanche_tx_hash: txHash,
+        avalanche_block_number: blockNumber,
+        issued_by: userId,
+      });
+      if (error) throw new Error(error.message);
+
+      toast.success("Certificate issued on Avalanche Fuji", {
+        description: certificateId,
+        action: {
+          label: "View tx",
+          onClick: () => window.open(fujiSnowtraceTx(txHash), "_blank"),
+        },
+      });
+      setForm({ student_name: "", course: "", institution: "" });
+      load();
+    } catch (err: unknown) {
+      const code = (err as { code?: string | number })?.code;
+      const message =
+        code === "ACTION_REJECTED" || code === 4001
+          ? "Transaction rejected in wallet"
+          : err instanceof Error
+            ? err.message
+            : "Failed to issue certificate";
+      toast.error(message);
+    } finally {
+      setIssuing(false);
+      setIssueStep("");
+    }
   }
 
   async function handleDelete(id: string) {
@@ -288,8 +338,18 @@ function Dashboard({ userId, email }: { userId: string; email: string }) {
                 <Label htmlFor="in">Institution <span className="text-muted-foreground font-normal">(optional)</span></Label>
                 <Input id="in" value={form.institution} onChange={(e) => setForm({ ...form, institution: e.target.value })} className="mt-1.5 h-11" placeholder="University of Lagos" />
               </div>
+              {!address && (
+                <div className="rounded-md border border-border bg-secondary/60 p-3 text-xs text-muted-foreground flex items-center gap-2">
+                  <Wallet className="h-3.5 w-3.5" /> Connect Core Wallet to sign on-chain.
+                </div>
+              )}
+              {address && !isCorrectNetwork && (
+                <div className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
+                  Wrong network — you'll be prompted to switch to Avalanche Fuji.
+                </div>
+              )}
               <Button type="submit" disabled={issuing} className="w-full h-11">
-                {issuing ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Anchoring on Avalanche…</> : <><Award className="h-4 w-4 mr-2" /> Issue & anchor</>}
+                {issuing ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {issueStep || "Anchoring on Avalanche…"}</> : <><Award className="h-4 w-4 mr-2" /> Issue & anchor on Fuji</>}
               </Button>
             </form>
           </Card>
@@ -344,8 +404,16 @@ function Dashboard({ userId, email }: { userId: string; email: string }) {
                         </Button>
                       </div>
                     </div>
-                    <div className="mt-3 text-[11px] font-mono text-muted-foreground truncate">
-                      tx: {c.avalanche_tx_hash}
+                    <div className="mt-3 flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
+                      <span className="truncate">tx: {c.avalanche_tx_hash}</span>
+                      <a
+                        href={fujiSnowtraceTx(c.avalanche_tx_hash)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 inline-flex items-center gap-1 text-primary hover:underline"
+                      >
+                        Snowtrace <ExternalLink className="h-3 w-3" />
+                      </a>
                     </div>
                   </Card>
                 ))}

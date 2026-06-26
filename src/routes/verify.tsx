@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { snowtraceUrl } from "@/lib/blockchain";
+import { fujiSnowtraceTx, verifyCertificateOnChain } from "@/lib/contract";
 import { ShieldCheck, ShieldX, Search, Database, ExternalLink, Loader2, Calendar, User, GraduationCap, Building2 } from "lucide-react";
 
 export const Route = createFileRoute("/verify")({
@@ -31,6 +31,7 @@ type Cert = {
 function VerifyPage() {
   const [id, setId] = useState("");
   const [loading, setLoading] = useState(false);
+  const [onChainStatus, setOnChainStatus] = useState<"unknown" | "confirmed" | "missing" | "unavailable">("unknown");
   const [result, setResult] = useState<{ status: "idle" | "valid" | "invalid"; cert?: Cert }>({ status: "idle" });
 
   async function handleVerify(e: React.FormEvent) {
@@ -38,13 +39,29 @@ function VerifyPage() {
     if (!id.trim()) return;
     setLoading(true);
     setResult({ status: "idle" });
+    setOnChainStatus("unknown");
+    const certId = id.trim().toUpperCase();
+
     const { data } = await supabase
       .from("certificates")
       .select("certificate_id, student_name, course, institution, issue_date, avalanche_tx_hash, avalanche_block_number")
-      .eq("certificate_id", id.trim().toUpperCase())
+      .eq("certificate_id", certId)
       .maybeSingle();
-    setLoading(false);
+
     setResult(data ? { status: "valid", cert: data as Cert } : { status: "invalid" });
+    setLoading(false);
+
+    // Best-effort on-chain confirmation via injected wallet provider.
+    if (typeof window !== "undefined" && window.ethereum) {
+      try {
+        const onChain = await verifyCertificateOnChain(certId);
+        setOnChainStatus(onChain.exists ? "confirmed" : "missing");
+      } catch {
+        setOnChainStatus("unavailable");
+      }
+    } else {
+      setOnChainStatus("unavailable");
+    }
   }
 
   return (
@@ -113,14 +130,31 @@ function VerifyPage() {
                     <div className="font-mono mt-1 text-foreground">#{result.cert.avalanche_block_number.toLocaleString()}</div>
                   </div>
                 </div>
-                <a
-                  href={snowtraceUrl(result.cert.avalanche_tx_hash)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-                >
-                  View on Snowtrace <ExternalLink className="h-3 w-3" />
-                </a>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <a
+                    href={fujiSnowtraceTx(result.cert.avalanche_tx_hash)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                  >
+                    View on Snowtrace (Fuji) <ExternalLink className="h-3 w-3" />
+                  </a>
+                  {onChainStatus === "confirmed" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success uppercase tracking-wider">
+                      <ShieldCheck className="h-3 w-3" /> On-chain confirmed
+                    </span>
+                  )}
+                  {onChainStatus === "missing" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive uppercase tracking-wider">
+                      <ShieldX className="h-3 w-3" /> Not on Fuji contract
+                    </span>
+                  )}
+                  {onChainStatus === "unavailable" && (
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Connect wallet to confirm on-chain
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
