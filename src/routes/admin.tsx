@@ -183,8 +183,10 @@ function Dashboard({ userId, email }: { userId: string; email: string }) {
   const [certs, setCerts] = useState<Cert[]>([]);
   const [loading, setLoading] = useState(true);
   const [issuing, setIssuing] = useState(false);
+  const [issueStep, setIssueStep] = useState<string>("");
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState({ student_name: "", course: "", institution: "" });
+  const { address, isCorrectNetwork, connect, switchNetwork } = useWallet();
 
   async function load() {
     setLoading(true);
@@ -202,24 +204,70 @@ function Dashboard({ userId, email }: { userId: string; email: string }) {
   async function handleIssue(e: React.FormEvent) {
     e.preventDefault();
     if (!form.student_name.trim() || !form.course.trim()) return;
+
+    // Ensure wallet + network
+    try {
+      if (!address) {
+        setIssueStep("Connecting wallet…");
+        await connect();
+      } else if (!isCorrectNetwork) {
+        setIssueStep("Switching to Fuji…");
+        await switchNetwork();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Wallet connection failed");
+      setIssueStep("");
+      return;
+    }
+
     setIssuing(true);
-    const cert = {
-      certificate_id: generateCertificateId(),
-      student_name: form.student_name.trim(),
-      course: form.course.trim(),
-      institution: form.institution.trim() || null,
-      avalanche_tx_hash: generateAvalancheTxHash(),
-      avalanche_block_number: generateAvalancheBlock(),
-      issued_by: userId,
-    };
-    const { error } = await supabase.from("certificates").insert(cert);
-    setIssuing(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Certificate issued and anchored on Avalanche", {
-      description: cert.certificate_id,
-    });
-    setForm({ student_name: "", course: "", institution: "" });
-    load();
+    const certificateId = generateCertificateId();
+    const studentName = form.student_name.trim();
+    const course = form.course.trim();
+    const institution = form.institution.trim() || null;
+
+    try {
+      setIssueStep("Awaiting wallet signature…");
+      const { txHash, blockNumber } = await issueCertificateOnChain(
+        certificateId,
+        studentName,
+        course,
+      );
+
+      setIssueStep("Saving record…");
+      const { error } = await supabase.from("certificates").insert({
+        certificate_id: certificateId,
+        student_name: studentName,
+        course,
+        institution,
+        avalanche_tx_hash: txHash,
+        avalanche_block_number: blockNumber,
+        issued_by: userId,
+      });
+      if (error) throw new Error(error.message);
+
+      toast.success("Certificate issued on Avalanche Fuji", {
+        description: certificateId,
+        action: {
+          label: "View tx",
+          onClick: () => window.open(fujiSnowtraceTx(txHash), "_blank"),
+        },
+      });
+      setForm({ student_name: "", course: "", institution: "" });
+      load();
+    } catch (err: unknown) {
+      const code = (err as { code?: string | number })?.code;
+      const message =
+        code === "ACTION_REJECTED" || code === 4001
+          ? "Transaction rejected in wallet"
+          : err instanceof Error
+            ? err.message
+            : "Failed to issue certificate";
+      toast.error(message);
+    } finally {
+      setIssuing(false);
+      setIssueStep("");
+    }
   }
 
   async function handleDelete(id: string) {
